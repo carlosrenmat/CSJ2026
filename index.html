@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Escáner · CSJ 2026</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  // ======================= CONFIGURACIÓN =======================
+  // URL de la App web de Apps Script (la misma que termina en /exec)
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzUAHCPxQi7aUPZoJxJhAGO8F22pmgOIWhdeqEGV8rEBnlSNGaU92LDiz0QJ7Es_VckPQ/exec';
+</script>
+<style>
+  :root { --naranja:#E2700A; --cafe:#4B1E00; --fondo:#FFF6EC; --verde:#127A3B; --amarillo:#B7791F; --rojo:#B42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--cafe); }
+  .barra { background:var(--naranja); color:#fff; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .barra b { font-size:16px; } .barra small { opacity:.9; }
+  .barra button { background:rgba(255,255,255,.2); color:#fff; border:0; padding:8px 10px; border-radius:8px; font-size:13px; }
+  .stats { display:flex; gap:8px; padding:10px 14px; }
+  .stat { flex:1; background:#fff; border-radius:10px; padding:8px; text-align:center; box-shadow:0 2px 8px rgba(75,30,0,.08); }
+  .stat .n { font-size:22px; font-weight:800; color:var(--naranja); }
+  .stat .t { font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  main { max-width:560px; margin:0 auto; padding:0 14px 40px; }
+  .card { background:#fff; border-radius:14px; padding:16px; box-shadow:0 4px 18px rgba(75,30,0,.10); margin-top:12px; }
+  .tabs { display:flex; gap:8px; margin-top:6px; }
+  .tab { flex:1; padding:12px; border-radius:10px; border:2px solid var(--naranja); background:#fff; color:var(--naranja); font-weight:700; font-size:15px; }
+  .tab.activa { background:var(--naranja); color:#fff; }
+  label { display:block; font-weight:600; font-size:14px; margin:12px 0 6px; }
+  input[type=text], input[type=tel], input[type=email], input[type=password], select {
+    width:100%; padding:13px 12px; font-size:17px; border:1.5px solid #E8C9A8; border-radius:10px; color:#222; background:#fff; }
+  button.btn { width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:12px; margin-top:12px; cursor:pointer; }
+  .primario { background:var(--naranja); color:#fff; }
+  .secundario { background:#fff; color:var(--naranja); border:2px solid var(--naranja) !important; }
+  .fila { display:flex; gap:8px; } .fila > * { flex:1; }
+  #reader { width:100%; border-radius:12px; overflow:hidden; background:#000; }
+  .nota { font-size:13px; color:#8a5a33; margin-top:8px; }
+  .error { color:var(--rojo); font-weight:600; font-size:14px; margin-top:10px; min-height:1em; }
+  .oculto { display:none !important; }
+  .persona { background:#FFF1E2; border-radius:10px; padding:12px; margin-top:12px; font-size:15px; line-height:1.5; }
+  .check { display:flex; gap:10px; align-items:flex-start; font-size:13px; margin-top:14px; }
+  .check input { width:22px; height:22px; flex:none; accent-color:var(--naranja); }
+  #overlay { position:fixed; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center;
+             text-align:center; color:#fff; padding:24px; z-index:50; }
+  #overlay .grande { font-size:44px; font-weight:900; }
+  #overlay .nombre { font-size:28px; font-weight:800; margin-top:14px; }
+  #overlay .det { font-size:17px; margin-top:8px; line-height:1.5; white-space:pre-line; }
+  #overlay .toca { position:absolute; bottom:24px; font-size:14px; opacity:.85; }
+  .ov-cargando { background:var(--naranja); } .ov-ok { background:var(--verde); } .ov-ya { background:var(--amarillo); } .ov-mal { background:var(--rojo); }
+</style>
+</head>
+<body>
+
+<section id="vLogin">
+  <div class="barra"><b>Control de acceso · Escáner en vivo</b></div>
+  <main>
+    <div class="card">
+      <label for="pin">PIN de acceso</label>
+      <input type="password" id="pin" inputmode="numeric" autocomplete="off">
+      <label for="operador">Tu nombre o puerta</label>
+      <input type="text" id="operador" maxlength="40" placeholder="Ej: Puerta 1 - Juan">
+      <div class="persona oculto" id="lPendiente"></div>
+      <div class="error" id="errLogin"></div>
+      <button class="btn primario" id="btnEntrar">Entrar</button>
+    </div>
+  </main>
+</section>
+
+<section id="vApp" class="oculto">
+  <div class="barra">
+    <div><b id="aEvento">Escáner</b><br><small id="aOperador"></small></div>
+    <button id="btnSalir">Salir</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n" id="sReg">0</div><div class="t">Registrados</div></div>
+    <div class="stat"><div class="n" id="sAsi">0</div><div class="t">Ingresaron</div></div>
+    <div class="stat"><div class="n" id="sMan">0</div><div class="t">En puerta</div></div>
+  </div>
+  <main>
+    <div class="tabs">
+      <button class="tab activa" id="tabScan">Escanear QR</button>
+      <button class="tab" id="tabManual">Documento / Manual</button>
+    </div>
+
+    <div class="card" id="pScan">
+      <div id="reader"></div>
+      <button class="btn primario" id="btnCam">Iniciar cámara</button>
+      <div class="nota" id="notaCam">La cámara queda encendida: apunta a cada QR, uno tras otro.</div>
+      <label for="ticketTxt">O digita el ticket</label>
+      <div class="fila">
+        <input type="text" id="ticketTxt" placeholder="TKT..." autocapitalize="characters">
+        <button class="btn primario" id="btnTicket" style="margin-top:0;flex:0 0 110px">Marcar</button>
+      </div>
+    </div>
+
+    <div class="card oculto" id="pManual">
+      <label for="mDoc">Documento</label>
+      <div class="fila">
+        <input type="tel" id="mDoc" inputmode="numeric" maxlength="12">
+        <button class="btn primario" id="btnBuscar" style="margin-top:0;flex:0 0 110px">Buscar</button>
+      </div>
+      <div class="error" id="errBuscar"></div>
+      <div id="mEncontrado" class="oculto">
+        <div class="persona" id="mPersona"></div>
+        <button class="btn primario" id="btnMarcarDoc">Marcar ingreso</button>
+      </div>
+      <div id="mNuevo" class="oculto">
+        <div class="persona">No está registrado. Registra sus datos y quedará con ingreso marcado.</div>
+        <label for="mNombre">Nombre completo</label>
+        <input type="text" id="mNombre" maxlength="100">
+        <label for="mTel">Celular</label>
+        <input type="tel" id="mTel" inputmode="numeric" maxlength="10">
+        <label for="mCorreo">Correo (opcional)</label>
+        <input type="email" id="mCorreo" maxlength="120">
+        <label for="mDistrito">Distrito</label>
+        <div id="mDistritoCont"></div>
+        <div class="check">
+          <input type="checkbox" id="mHabeas">
+          <label for="mHabeas" style="margin:0;font-weight:400">La persona autoriza el tratamiento de sus datos personales para el registro y control de ingreso al evento (Ley 1581 de 2012).</label>
+        </div>
+        <div class="error" id="errManual"></div>
+        <button class="btn primario" id="btnRegistrarManual">Registrar e ingresar</button>
+      </div>
+    </div>
+  </main>
+</section>
+
+<div id="overlay" class="oculto">
+  <div class="grande" id="ovTitulo"></div>
+  <div class="nombre" id="ovNombre"></div>
+  <div class="det" id="ovDet"></div>
+  <div class="toca">Toca para continuar</div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let PIN = '', OPERADOR = '', SES_MS = 15 * 60000;
+  let camara = null, camaraActiva = false, procesando = false, ultimoCodigo = '', ultimoTiempo = 0, ovTimer = null;
+  let ticketPendiente = new URLSearchParams(location.search).get('t') || '';
+
+  // ---------- API (Apps Script) ----------
+  async function api(accion, datos) {
+    const resp = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ accion: accion, pin: PIN }, datos || {})) });
+    if (!resp.ok) throw new Error('Error de conexión (' + resp.status + ')');
+    const j = await resp.json();
+    if (!j.ok) { const e = new Error(j.error || 'Error'); e.pin = !!j.errorPin; throw e; }
+    return j;
+  }
+  function msgError(e) { return (e && e.message) ? e.message : String(e); }
+
+  // ---------- sesión (vence N minutos después del último uso) ----------
+  const sesion = {
+    leer() { try { const x = JSON.parse(localStorage.getItem('csj_sesion') || 'null'); return x && x.exp > Date.now() ? x : null; } catch (e) { return null; } },
+    guardar() {
+      try {
+        localStorage.setItem('csj_sesion', JSON.stringify({ pin: PIN, op: OPERADOR, ses: SES_MS, exp: Date.now() + SES_MS }));
+        localStorage.setItem('csj_operador', OPERADOR);
+      } catch (e) {}
+    },
+    renovar() { if (PIN) this.guardar(); },
+    borrar() { try { localStorage.removeItem('csj_sesion'); } catch (e) {} },
+    operador() { try { return localStorage.getItem('csj_operador') || ''; } catch (e) { return ''; } },
+  };
+
+  // ---------- login ----------
+  function aplicarConfig(r) {
+    if (r.cfg) {
+      $('aEvento').textContent = r.cfg.EVENTO || 'Escáner';
+      if (Number(r.cfg.SESION_MINUTOS)) SES_MS = Number(r.cfg.SESION_MINUTOS) * 60000;
+    }
+    pintarDistritos(r.distritos || []);
+    pintarStats(r.stats);
+  }
+  function abrirApp() {
+    $('aOperador').textContent = OPERADOR;
+    $('vLogin').classList.add('oculto'); $('vApp').classList.remove('oculto');
+  }
+  function irALogin(msg) {
+    PIN = ''; sesion.borrar(); detenerCamara();
+    $('vApp').classList.add('oculto'); $('vLogin').classList.remove('oculto');
+    $('pin').value = ''; $('operador').value = OPERADOR || sesion.operador();
+    $('errLogin').textContent = msg || '';
+    $('lPendiente').textContent = ticketPendiente ? 'Ingresa el PIN para registrar el ticket.' : '';
+    $('lPendiente').classList.toggle('oculto', !ticketPendiente);
+  }
+  async function entrar() {
+    const pin = $('pin').value.trim(), op = $('operador').value.trim();
+    if (!pin || !op) { $('errLogin').textContent = 'Escribe el PIN y tu nombre o puerta.'; return; }
+    $('btnEntrar').disabled = true; $('errLogin').textContent = '';
+    try {
+      PIN = pin; OPERADOR = op;
+      const r = await api('login');
+      aplicarConfig(r);
+      sesion.guardar();
+      abrirApp();
+      despuesDeEntrar();
+    } catch (e) { PIN = ''; $('errLogin').textContent = msgError(e); }
+    finally { $('btnEntrar').disabled = false; }
+  }
+  function despuesDeEntrar() {
+    if (ticketPendiente) { const t = ticketPendiente; ticketPendiente = ''; procesarCodigo(t).then(iniciarCamara); }
+    else iniciarCamara();
+  }
+  $('btnEntrar').addEventListener('click', entrar);
+  $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+  $('btnSalir').addEventListener('click', () => { ticketPendiente = ''; irALogin(''); });
+
+  (async function inicio() {
+    const s = sesion.leer();
+    if (!s) { irALogin(''); return; }
+    PIN = s.pin; OPERADOR = s.op; SES_MS = s.ses || SES_MS;
+    abrirApp();
+    try { aplicarConfig(await api('login')); sesion.renovar(); despuesDeEntrar(); }
+    catch (e) { if (e.pin) irALogin(msgError(e)); else { $('notaCam').textContent = msgError(e); despuesDeEntrar(); } }
+  })();
+
+  function pintarStats(s) {
+    if (!s) return;
+    $('sReg').textContent = s.registrados; $('sAsi').textContent = s.asistentes; $('sMan').textContent = s.manuales;
+  }
+  setInterval(() => { if (PIN && sesion.leer()) api('stats').then(j => pintarStats(j.r)).catch(() => {}); }, 60000);
+
+  function pintarDistritos(lista) {
+    const cont = $('mDistritoCont'); cont.innerHTML = '';
+    if (lista.length) {
+      const s = document.createElement('select'); s.id = 'mDistrito';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Selecciona'; s.appendChild(o0);
+      lista.forEach(d => { const o = document.createElement('option'); o.value = d; o.textContent = d; s.appendChild(o); });
+      cont.appendChild(s);
+    } else {
+      const i = document.createElement('input'); i.type = 'text'; i.id = 'mDistrito'; i.maxLength = 80; cont.appendChild(i);
+    }
+  }
+  pintarDistritos([]);
+  ['mDoc', 'mTel'].forEach(id => $(id).addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); }));
+
+  // ---------- pestañas ----------
+  function tab(cual) {
+    $('tabScan').classList.toggle('activa', cual === 'scan');
+    $('tabManual').classList.toggle('activa', cual === 'manual');
+    $('pScan').classList.toggle('oculto', cual !== 'scan');
+    $('pManual').classList.toggle('oculto', cual !== 'manual');
+    if (cual === 'scan') iniciarCamara(); else detenerCamara();
+  }
+  $('tabScan').addEventListener('click', () => tab('scan'));
+  $('tabManual').addEventListener('click', () => tab('manual'));
+
+  // ---------- cámara en vivo ----------
+  async function iniciarCamara() {
+    if (camaraActiva || !PIN) return;
+    if (typeof Html5Qrcode === 'undefined') { $('notaCam').textContent = 'No cargó el lector. Revisa la conexión a internet.'; return; }
+    try {
+      camara = camara || new Html5Qrcode('reader');
+      await camara.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, onLectura, () => {});
+      camaraActiva = true; $('btnCam').textContent = 'Detener cámara';
+      $('notaCam').textContent = 'La cámara queda encendida: apunta a cada QR, uno tras otro.';
+    } catch (e) {
+      camaraActiva = false; $('btnCam').textContent = 'Iniciar cámara';
+      $('notaCam').textContent = 'No se pudo abrir la cámara (' + msgError(e) + '). Revisa el permiso de cámara del navegador para esta página.';
+    }
+  }
+  async function detenerCamara() {
+    if (camara && camaraActiva) { try { await camara.stop(); } catch (e) {} }
+    camaraActiva = false; $('btnCam').textContent = 'Iniciar cámara';
+  }
+  $('btnCam').addEventListener('click', () => camaraActiva ? detenerCamara() : iniciarCamara());
+
+  function onLectura(texto) {
+    const ahora = Date.now();
+    if (procesando || !$('overlay').classList.contains('oculto')) return;
+    if (texto === ultimoCodigo && ahora - ultimoTiempo < 5000) return;
+    ultimoCodigo = texto; ultimoTiempo = ahora;
+    procesarCodigo(texto);
+  }
+
+  $('btnTicket').addEventListener('click', () => {
+    const t = $('ticketTxt').value.trim().toUpperCase();
+    if (!t) return;
+    procesarCodigo(t.indexOf('TKT') === 0 ? t : 'TKT' + t);
+    $('ticketTxt').value = '';
+  });
+
+  // ---------- marcar asistencia ----------
+  async function procesarCodigo(texto) {
+    procesando = true;
+    mostrarResultado('cargando', 'VERIFICANDO…', '', '');
+    try {
+      const j = await api('marcar', { codigo: texto, operador: OPERADOR });
+      sesion.renovar();
+      mostrarRespuesta(j.r);
+    } catch (e) {
+      if (e.pin) { cerrarOverlay(); ticketPendiente = texto; irALogin(msgError(e)); }
+      else mostrarResultado('mal', 'ERROR', '', msgError(e));
+    } finally { procesando = false; }
+  }
+
+  function mostrarRespuesta(r) {
+    if (r.stats) pintarStats(r.stats);
+    if (r.estado === 'OK') {
+      mostrarResultado('ok', r.manual ? 'REGISTRADO E INGRESÓ' : 'BIENVENIDO(A)', r.nombre,
+        (r.distrito || '') + (r.documento ? '\nDoc. ' + r.documento : ''));
+    } else if (r.estado === 'YA_INGRESO') {
+      mostrarResultado('ya', 'YA INGRESÓ', r.nombre,
+        'Registrado a las ' + (r.hora || '—') + (r.marcadoPor ? ' por ' + r.marcadoPor : '') + (r.documento ? '\nDoc. ' + r.documento : ''));
+    } else if (r.estado === 'NO_EXISTE') {
+      mostrarResultado('mal', 'NO ENCONTRADO', '', 'El ticket ' + (r.ticket || '') + ' no está registrado. Búscalo por documento o haz el registro manual.');
+    } else {
+      mostrarResultado('mal', 'CÓDIGO NO VÁLIDO', '', r.msg || '');
+    }
+  }
+
+  function mostrarResultado(tipo, titulo, nombre, detalle) {
+    $('overlay').className = 'ov-' + tipo;
+    $('ovTitulo').textContent = titulo;
+    $('ovNombre').textContent = nombre || '';
+    $('ovDet').textContent = detalle || '';
+    clearTimeout(ovTimer);
+    if (tipo === 'cargando') return;
+    sonido(tipo);
+    ovTimer = setTimeout(cerrarOverlay, tipo === 'ok' ? 2500 : 6000);
+  }
+  function cerrarOverlay() { clearTimeout(ovTimer); $('overlay').className = 'oculto'; }
+  $('overlay').addEventListener('click', () => { if ($('overlay').className !== 'ov-cargando') cerrarOverlay(); });
+
+  let audioCtx = null;
+  function sonido(tipo) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const notas = tipo === 'ok' ? [880, 1320] : tipo === 'ya' ? [520, 520] : [220, 180];
+      notas.forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+        const t0 = audioCtx.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.25, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+        o.start(t0); o.stop(t0 + 0.17);
+      });
+      if (navigator.vibrate) navigator.vibrate(tipo === 'ok' ? 80 : [120, 80, 120]);
+    } catch (e) {}
+  }
+
+  // ---------- buscar por documento / registro manual ----------
+  let ticketEncontrado = '';
+  $('btnBuscar').addEventListener('click', async () => {
+    const doc = $('mDoc').value.trim();
+    $('errBuscar').textContent = ''; $('mEncontrado').classList.add('oculto'); $('mNuevo').classList.add('oculto');
+    if (doc.length < 5) { $('errBuscar').textContent = 'Escribe un documento válido.'; return; }
+    $('btnBuscar').disabled = true;
+    try {
+      const r = (await api('buscar', { documento: doc })).r;
+      sesion.renovar();
+      if (r.encontrado) {
+        ticketEncontrado = r.ticket;
+        const p = $('mPersona'); p.innerHTML = '';
+        [['Nombre', r.nombre], ['Distrito', r.distrito], ['Ticket', r.ticket],
+         ['Estado', r.asistio ? 'YA INGRESÓ (' + r.horaAsistencia + ')' : 'Pendiente de ingreso']].forEach(([k, v]) => {
+          const d = document.createElement('div'); const b = document.createElement('b');
+          b.textContent = k + ': '; d.appendChild(b); d.appendChild(document.createTextNode(v || '')); p.appendChild(d);
+        });
+        $('btnMarcarDoc').classList.toggle('oculto', r.asistio);
+        $('mEncontrado').classList.remove('oculto');
+      } else if (r.msg) {
+        $('errBuscar').textContent = r.msg;
+      } else {
+        ['mNombre', 'mTel', 'mCorreo', 'mDistrito'].forEach(id => { $(id).value = ''; });
+        $('mHabeas').checked = false; $('errManual').textContent = '';
+        $('mNuevo').classList.remove('oculto'); $('mNombre').focus();
+      }
+    } catch (e) {
+      if (e.pin) irALogin(msgError(e)); else $('errBuscar').textContent = msgError(e);
+    } finally { $('btnBuscar').disabled = false; }
+  });
+
+  $('btnMarcarDoc').addEventListener('click', async () => { await procesarCodigo(ticketEncontrado); limpiarManual(); });
+
+  $('btnRegistrarManual').addEventListener('click', async () => {
+    const d = {
+      nombre: $('mNombre').value.replace(/\s+/g, ' ').trim(),
+      documento: $('mDoc').value.trim(),
+      telefono: $('mTel').value.trim(),
+      correo: $('mCorreo').value.trim().toLowerCase(),
+      distrito: $('mDistrito').value.trim(),
+      habeas: $('mHabeas').checked,
+    };
+    $('errManual').textContent = '';
+    if (d.nombre.split(' ').length < 2) return void ($('errManual').textContent = 'Nombre y apellido.');
+    if (!/^3\d{9}$/.test(d.telefono)) return void ($('errManual').textContent = 'Celular de 10 dígitos que empiece por 3.');
+    if (!d.distrito) return void ($('errManual').textContent = 'Indica el distrito.');
+    if (!d.habeas) return void ($('errManual').textContent = 'Se requiere la autorización de datos.');
+    $('btnRegistrarManual').disabled = true;
+    try {
+      const r = (await api('manual', { datos: d, operador: OPERADOR })).r;
+      sesion.renovar();
+      if (r.estado === 'ERROR') { $('errManual').textContent = r.msg; return; }
+      mostrarRespuesta(r);
+      limpiarManual();
+    } catch (e) {
+      if (e.pin) irALogin(msgError(e)); else $('errManual').textContent = msgError(e);
+    } finally { $('btnRegistrarManual').disabled = false; }
+  });
+
+  function limpiarManual() {
+    $('mDoc').value = ''; ticketEncontrado = '';
+    $('mEncontrado').classList.add('oculto'); $('mNuevo').classList.add('oculto');
+  }
+</script>
+</body>
+</html>
