@@ -101,6 +101,7 @@
         <button class="btn primario" id="btnBuscar" style="margin-top:0;flex:0 0 110px">Buscar</button>
       </div>
       <div class="error" id="errBuscar"></div>
+      <button class="btn secundario" id="btnSinDoc" type="button">Registrar sin documento</button>
       <div id="mEncontrado" class="oculto">
         <div class="persona" id="mPersona"></div>
         <button class="btn primario" id="btnMarcarDoc">Marcar ingreso</button>
@@ -369,6 +370,15 @@
     } catch (e) {
       if (e.pin) irALogin(msgError(e)); else $('errBuscar').textContent = msgError(e);
     } finally { $('btnBuscar').disabled = false; }
+  });
+
+  // Persona sin documento (o que no lo quiere dar): directo al registro manual
+  $('btnSinDoc').addEventListener('click', () => {
+    $('mDoc').value = ''; $('errBuscar').textContent = '';
+    $('mEncontrado').classList.add('oculto');
+    ['mNombre', 'mTel', 'mCorreo', 'mDistrito'].forEach(id => { $(id).value = ''; });
+    $('mHabeas').checked = false; $('errManual').textContent = '';
+    $('mNuevo').classList.remove('oculto'); $('mNombre').focus();
   });
 
   $('btnMarcarDoc').addEventListener('click', async () => { await procesarCodigo(ticketEncontrado); limpiarManual(); });
