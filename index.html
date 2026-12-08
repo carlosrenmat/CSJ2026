@@ -38,6 +38,12 @@
   .nota { font-size:13px; color:#8a5a33; margin-top:8px; }
   .error { color:var(--rojo); font-weight:600; font-size:14px; margin-top:10px; min-height:1em; }
   .oculto { display:none !important; }
+  .resultado { background:#FFF1E2; border-radius:10px; padding:10px 12px; margin-top:8px; display:flex; gap:10px; align-items:center; }
+  .resultado .datos { flex:1; font-size:14px; line-height:1.4; }
+  .resultado .datos b { font-size:15px; }
+  .resultado .ya { color:var(--amarillo); font-weight:700; }
+  .resultado button { flex:0 0 96px; padding:10px; font-size:14px; font-weight:700; border:0; border-radius:10px; background:var(--naranja); color:#fff; cursor:pointer; }
+  .resumen { font-size:13px; margin-top:8px; }
   .persona { background:#FFF1E2; border-radius:10px; padding:12px; margin-top:12px; font-size:15px; line-height:1.5; }
   .check { display:flex; gap:10px; align-items:flex-start; font-size:13px; margin-top:14px; }
   .check input { width:22px; height:22px; flex:none; accent-color:var(--naranja); }
@@ -101,6 +107,15 @@
         <button class="btn primario" id="btnBuscar" style="margin-top:0;flex:0 0 110px">Buscar</button>
       </div>
       <div class="error" id="errBuscar"></div>
+
+      <label for="mBuscarNombre">¿No tiene QR ni documento? Buscar por nombre</label>
+      <div class="fila">
+        <input type="text" id="mBuscarNombre" maxlength="60" placeholder="Ej: Maria Garcia" autocomplete="off">
+        <button class="btn primario" id="btnBuscarNombre" style="margin-top:0;flex:0 0 110px">Buscar</button>
+      </div>
+      <div class="error" id="errNombre"></div>
+      <div id="mResultados"></div>
+
       <button class="btn secundario" id="btnSinDoc" type="button">Registrar sin documento</button>
       <div id="mEncontrado" class="oculto">
         <div class="persona" id="mPersona"></div>
@@ -382,6 +397,50 @@
   });
 
   $('btnMarcarDoc').addEventListener('click', async () => { await procesarCodigo(ticketEncontrado); limpiarManual(); });
+
+  // ---------- buscar por nombre (sin QR / sin documento) ----------
+  function pintarResultados(r) {
+    const cont = $('mResultados'); cont.innerHTML = '';
+    if (!r.resultados.length) { $('errNombre').textContent = 'No hay registros con ese nombre. Prueba solo con un apellido, o regístrala con "Registrar sin documento".'; return; }
+    const res = document.createElement('div'); res.className = 'resumen';
+    res.textContent = r.total > r.resultados.length
+      ? 'Se muestran ' + r.resultados.length + ' de ' + r.total + ' coincidencias. Escribe más palabras para afinar.'
+      : r.total + (r.total === 1 ? ' coincidencia.' : ' coincidencias.') + ' Confirma el distrito y los últimos dígitos del celular.';
+    cont.appendChild(res);
+    r.resultados.forEach(p => {
+      const item = document.createElement('div'); item.className = 'resultado';
+      const d = document.createElement('div'); d.className = 'datos';
+      const b = document.createElement('b'); b.textContent = p.nombre; d.appendChild(b);
+      d.appendChild(document.createElement('br'));
+      d.appendChild(document.createTextNode([p.distrito, p.celular && 'Cel ' + p.celular, p.documento && 'Doc ' + p.documento].filter(Boolean).join(' · ')));
+      if (p.asistio) { const y = document.createElement('div'); y.className = 'ya'; y.textContent = 'YA INGRESÓ (' + (p.hora || '') + ')'; d.appendChild(y); }
+      item.appendChild(d);
+      if (!p.asistio) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Marcar';
+        btn.addEventListener('click', async () => {
+          await procesarCodigo(p.ticket);
+          $('mResultados').innerHTML = ''; $('mBuscarNombre').value = '';
+        });
+        item.appendChild(btn);
+      }
+      cont.appendChild(item);
+    });
+  }
+  $('mBuscarNombre').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnBuscarNombre').click(); });
+  $('btnBuscarNombre').addEventListener('click', async () => {
+    const t = $('mBuscarNombre').value.replace(/\s+/g, ' ').trim();
+    $('errNombre').textContent = ''; $('mResultados').innerHTML = '';
+    if (t.length < 3) { $('errNombre').textContent = 'Escribe al menos un nombre o apellido.'; return; }
+    $('btnBuscarNombre').disabled = true;
+    try {
+      const r = (await api('buscarNombre', { texto: t })).r;
+      sesion.renovar();
+      if (r.ok === false) { $('errNombre').textContent = r.msg; return; }
+      pintarResultados(r);
+    } catch (e) {
+      if (e.pin) irALogin(msgError(e)); else $('errNombre').textContent = msgError(e);
+    } finally { $('btnBuscarNombre').disabled = false; }
+  });
 
   $('btnRegistrarManual').addEventListener('click', async () => {
     const d = {
